@@ -23,6 +23,7 @@
  */
 #include <criterion/criterion.h>
 #include <criterion/new/assert.h>
+#include <string.h>
 #include "libtest/stopwatch.h"
 
 #include "scratch-buffers.h"
@@ -865,6 +866,32 @@ Test(kv_scanner, stray_words_are_stored)
                              "alma,korte,narancs",
   {"foo", "bar"},
   {"bar", "foo"});
+}
+
+Test(kv_scanner, stray_words_from_non_nul_terminated_input_stay_within_bounds)
+{
+  /* exact-size slice ending in a stray word: encoding it used to read past input_len */
+  const gchar payload[] = "foo=bar, alma";
+  gsize payload_len = sizeof(payload) - 1;
+  gchar *input = g_malloc(payload_len);
+  KVScanner *scanner = create_kv_scanner(&((ScannerConfig)
+  {
+    .kv_separator = '=',
+    .stray_words_mode = KVSSWM_COLLECT
+  }));
+
+  memcpy(input, payload, payload_len);
+  kv_scanner_input(scanner, input, payload_len);
+
+  cr_assert(kv_scanner_scan_next(scanner));
+  cr_assert(eq(str, kv_scanner_get_current_key(scanner), "foo"));
+  cr_assert(eq(str, kv_scanner_get_current_value(scanner), "bar"));
+  cr_assert(not(kv_scanner_scan_next(scanner)));
+  cr_assert(eq(str, kv_scanner_get_stray_words(scanner), "alma"));
+
+  kv_scanner_deinit(scanner);
+  kv_scanner_free(scanner);
+  g_free(input);
 }
 
 Test(kv_scanner, key_buffer_underrun)

@@ -22,6 +22,7 @@
  */
 #include <criterion/criterion.h>
 #include <criterion/new/assert.h>
+#include <string.h>
 #include "libtest/parameterized.h"
 #include "libtest/stopwatch.h"
 
@@ -106,6 +107,32 @@ StaticParameterizedTest(EncodeTestForbidden *test_cases, test_encode_strings_tha
                         test_encode_strings_that_need_quotation)
 {
   assert_encode_with_forbidden_equals(test_cases->actual, test_cases->forbidden, test_cases->expected);
+}
+
+Test(encode, non_nul_terminated_input_stays_within_length)
+{
+  /* exact-size buffers: a read of str[str_len] is a heap overflow under ASan */
+  gchar *plain = g_malloc(4);
+  gchar *spaced = g_malloc(7);
+  gchar *with_comma = g_malloc(4);
+  GString *str = g_string_new("");
+
+  memcpy(plain, "alma", 4);
+  str_repr_encode(str, plain, 4, NULL);
+  cr_assert(eq(str, str->str, "alma"));
+
+  memcpy(spaced, "foo bar", 7);
+  str_repr_encode(str, spaced, 7, NULL);
+  cr_assert(eq(str, str->str, "\"foo bar\""));
+
+  memcpy(with_comma, "foo,", 4);
+  str_repr_encode(str, with_comma, 4, ",");
+  cr_assert(eq(str, str->str, "\"foo,\""));
+
+  g_string_free(str, TRUE);
+  g_free(plain);
+  g_free(spaced);
+  g_free(with_comma);
 }
 
 #define ITERATION_NUMBER 100000

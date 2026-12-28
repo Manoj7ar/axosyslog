@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2015 Balabit
  * Copyright (c) 2015 Balázs Scheidler
+ * Copyright (c) 2026 Manoj Kumar <manoj7ar@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by
@@ -22,8 +23,25 @@
  */
 #include "str-repr/encode.h"
 #include "utf8utils.h"
-#include "str-utils.h"
 #include <string.h>
+
+static gboolean
+_str_contains_unquoted_special(const gchar *str, gsize str_len, const gchar *forbidden_chars)
+{
+  gsize forbidden_len = forbidden_chars ? strlen(forbidden_chars) : 0;
+
+  for (gsize i = 0; i < str_len; i++)
+    {
+      gchar c = str[i];
+
+      if (c == 0 || c == ' ' || c == '\\' || c == '\b' || c == '\f' ||
+          c == '\n' || c == '\r' || c == '\t')
+        return TRUE;
+      if (forbidden_len && memchr(forbidden_chars, c, forbidden_len))
+        return TRUE;
+    }
+  return FALSE;
+}
 
 void
 str_repr_encode_append(GString *escaped_string, const gchar *str, gssize str_len, const gchar *forbidden_chars)
@@ -44,18 +62,7 @@ str_repr_encode_append(GString *escaped_string, const gchar *str, gssize str_len
 
   if (!apostrophe && !quote)
     {
-      gboolean quoting_needed = FALSE;
-
-      /* NOTE: for non-NUL terminated strings, this would go over the end of
-       * the string until the first NUL character.  It is not ideal at all,
-       * but there's no strncspn() */
-      APPEND_ZERO(str, str, str_len);
-
-      if ((strcspn(str, "\b\f\n\r\t\\ ")) < str_len ||
-          (forbidden_chars && strcspn(str, forbidden_chars) < str_len))
-        quoting_needed = TRUE;
-
-      if (!quoting_needed)
+      if (!_str_contains_unquoted_special(str, str_len, forbidden_chars))
         {
           g_string_append_len(escaped_string, str, str_len);
           return;
